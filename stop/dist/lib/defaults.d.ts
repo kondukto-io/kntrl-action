@@ -48,7 +48,10 @@ export interface BlockedChain {
 export declare const DEFAULT_BLOCKED_CHAINS: BlockedChain[];
 /** Executables blocked unconditionally regardless of ancestry (dangerous tools). */
 export declare const DEFAULT_BLOCKED_EXECUTABLES: string[];
-/** DNS servers allowed by default (Google Public DNS + Cloudflare). */
+/** Explicit DNS endpoints for Azure-backed Ubuntu runners and public resolvers.
+ * These grant only TCP/UDP port 53 in the socket-scoped kntrl agent.
+ * Never populate this list implicitly from runner-controlled resolv.conf.
+ */
 export declare const DEFAULT_DNS_SERVERS: string[];
 /** File paths monitored for reads (credential files, auth configs, cloud secrets). */
 export declare const DEFAULT_FILE_MONITORED_PATHS: string[];

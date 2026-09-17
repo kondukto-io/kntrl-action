@@ -4,6 +4,7 @@
   "private": true,
   "description": "eBPF-based runtime security agent for GitHub Actions",
   "scripts": {
+    "test": "tsc && node --test tests/*.test.cjs",
     "build": "npm run build:start && npm run build:stop",
     "build:start": "ncc build src/start.ts -o dist --source-map --license licenses.txt && cp defaults/supply_chain.rego dist/supply_chain.rego",
     "build:stop": "ncc build src/stop.ts -o stop/dist --source-map --license licenses.txt"

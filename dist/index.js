@@ -28560,12 +28560,21 @@ exports.DEFAULT_BLOCKED_EXECUTABLES = [
 // ─────────────────────────────────────────────────────────────────────────────
 // DNS — Allowed DNS servers
 // ─────────────────────────────────────────────────────────────────────────────
-/** DNS servers allowed by default (Google Public DNS + Cloudflare). */
+/** Explicit DNS endpoints for Azure-backed Ubuntu runners and public resolvers.
+ * These grant only TCP/UDP port 53 in the socket-scoped kntrl agent.
+ * Never populate this list implicitly from runner-controlled resolv.conf.
+ */
 exports.DEFAULT_DNS_SERVERS = [
+    "168.63.129.16", // Azure platform DNS
+    "127.0.0.53", // Ubuntu systemd-resolved local stub
     "8.8.8.8", // Google
     "8.8.4.4", // Google
     "1.1.1.1", // Cloudflare
     "1.0.0.1", // Cloudflare
+    "2606:4700:4700::1111", // Cloudflare IPv6
+    "2606:4700:4700::1001",
+    "2001:4860:4860::8888", // Google IPv6
+    "2001:4860:4860::8844",
 ];
 // ─────────────────────────────────────────────────────────────────────────────
 // File monitoring — Paths and environment variables to watch
@@ -28710,6 +28719,7 @@ function getInputs() {
         enableDefaultNetworkRules: parseBool(core.getInput("enable_default_network_rules") || "true"),
         enableDefaultProcessRules: parseBool(core.getInput("enable_default_process_rules") || "true"),
         enableDefaultDnsRules: parseBool(core.getInput("enable_default_dns_rules") || "true"),
+        allowedDnsServers: parseCSV(core.getInput("allowed_dns_servers")),
         enableDefaultFileRules: parseBool(core.getInput("enable_default_file_rules") || "true"),
         enableDefaultSupplyChainRego: parseBool(core.getInput("enable_default_supply_chain_rego") || "true"),
         allowedHosts: parseCSV(core.getInput("allowed_hosts")),
@@ -28822,7 +28832,7 @@ function computeSHA256(filePath) {
  */
 async function installKntrl(version) {
     const archSuffix = getArchSuffix();
-    const binaryName = `kntrl.${archSuffix}`;
+    const binaryName = archSuffix === "arm64" ? "kntrl_arm64.arm64" : "kntrl.amd64";
     // Build download URL — always points to the official GitHub releases
     let downloadUrl;
     if (version === "latest") {
@@ -28907,8 +28917,8 @@ async function installKntrl(version) {
  *   - supply_chain.rego   — OPA Rego rules for advanced supply-chain protection (optional)
  *   - <custom>.rego       — User-provided Rego files (optional)
  *
- * Each rule section (network, process, dns, file) is only included if at least one
- * of its defaults is enabled or the user provided override inputs.
+ * DNS is always explicit, including an empty list when disabled. Other rule
+ * sections are included when defaults or user inputs enable them.
  */
 var __createBinding = (this && this.__createBinding) || (Object.create ? (function(o, m, k, k2) {
     if (k2 === undefined) k2 = k;
@@ -28948,8 +28958,10 @@ var __importDefault = (this && this.__importDefault) || function (mod) {
 };
 Object.defineProperty(exports, "__esModule", ({ value: true }));
 exports.buildRulesDir = buildRulesDir;
+exports.buildRulesObject = buildRulesObject;
 const fs = __importStar(__nccwpck_require__(9896));
 const path = __importStar(__nccwpck_require__(6928));
+const net_1 = __nccwpck_require__(9278);
 const core = __importStar(__nccwpck_require__(7484));
 const yaml_1 = __importDefault(__nccwpck_require__(8815));
 const defaults_1 = __nccwpck_require__(7389);
@@ -28999,7 +29011,7 @@ function buildRulesDir(inputs) {
 // ─────────────────────────────────────────────────────────────────────────────
 /**
  * Construct the rules.yaml object by merging defaults with user overrides.
- * Each section is only included if it has at least one enabled setting.
+ * DNS is always explicit so disabling defaults also disables agent fallback.
  */
 function buildRulesObject(inputs) {
     const rules = {
@@ -29013,9 +29025,17 @@ function buildRulesObject(inputs) {
     // ── Process rules ──
     buildProcessRules(rules, inputs);
     // ── DNS rules ──
-    if (inputs.enableDefaultDnsRules) {
-        rules.rules.dns = { allowed_servers: [...defaults_1.DEFAULT_DNS_SERVERS] };
+    const servers = [...new Set([
+            ...(inputs.enableDefaultDnsRules ? defaults_1.DEFAULT_DNS_SERVERS : []),
+            ...inputs.allowedDnsServers,
+        ])];
+    for (const server of servers) {
+        if (!(0, net_1.isIP)(server)) {
+            throw new Error(`Invalid allowed_dns_servers address: ${server}; use literal IPv4 or IPv6 addresses`);
+        }
     }
+    // Omitting this section would re-enable the agent's public DNS defaults.
+    rules.rules.dns = { allowed_servers: servers };
     // ── File rules ──
     buildFileRules(rules, inputs);
     return rules;

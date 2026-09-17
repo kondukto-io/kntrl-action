@@ -32,6 +32,9 @@ jobs:
       - name: Build bundles
         run: npm run build
 
+      - name: Policy compatibility tests
+        run: npm test
+
       - name: Verify committed bundle matches source
         run: |
           # The action.yml entrypoints reference dist/index.js and

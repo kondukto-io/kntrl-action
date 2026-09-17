@@ -28,6 +28,7 @@ export interface ActionInputs {
   enableDefaultNetworkRules: boolean;
   enableDefaultProcessRules: boolean;
   enableDefaultDnsRules: boolean;
+  allowedDnsServers: string[];
   enableDefaultFileRules: boolean;
   enableDefaultSupplyChainRego: boolean;
 
@@ -100,6 +101,7 @@ export function getInputs(): ActionInputs {
     enableDefaultNetworkRules: parseBool(core.getInput("enable_default_network_rules") || "true"),
     enableDefaultProcessRules: parseBool(core.getInput("enable_default_process_rules") || "true"),
     enableDefaultDnsRules: parseBool(core.getInput("enable_default_dns_rules") || "true"),
+    allowedDnsServers: parseCSV(core.getInput("allowed_dns_servers")),
     enableDefaultFileRules: parseBool(core.getInput("enable_default_file_rules") || "true"),
     enableDefaultSupplyChainRego: parseBool(core.getInput("enable_default_supply_chain_rego") || "true"),
     allowedHosts: parseCSV(core.getInput("allowed_hosts")),

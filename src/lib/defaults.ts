@@ -140,12 +140,21 @@ export const DEFAULT_BLOCKED_EXECUTABLES: string[] = [
 // DNS — Allowed DNS servers
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** DNS servers allowed by default (Google Public DNS + Cloudflare). */
+/** Explicit DNS endpoints for Azure-backed Ubuntu runners and public resolvers.
+ * These grant only TCP/UDP port 53 in the socket-scoped kntrl agent.
+ * Never populate this list implicitly from runner-controlled resolv.conf.
+ */
 export const DEFAULT_DNS_SERVERS: string[] = [
+  "168.63.129.16", // Azure platform DNS
+  "127.0.0.53",   // Ubuntu systemd-resolved local stub
   "8.8.8.8",  // Google
   "8.8.4.4",  // Google
   "1.1.1.1",  // Cloudflare
   "1.0.0.1",  // Cloudflare
+  "2606:4700:4700::1111", // Cloudflare IPv6
+  "2606:4700:4700::1001",
+  "2001:4860:4860::8888", // Google IPv6
+  "2001:4860:4860::8844",
 ];
 
 // ─────────────────────────────────────────────────────────────────────────────

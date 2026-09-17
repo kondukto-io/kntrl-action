@@ -16,7 +16,7 @@ inputs:
     default: "monitor"
 
   kntrl_version:
-    description: "kntrl release version to install (e.g. 'v0.5.0'). Defaults to 'latest'."
+    description: "kntrl release version to install. Pinned to v0.2.2 by default; unreleased agent changes require a new release and checksum update."
     required: false
     default: "v0.2.2"
 
@@ -47,9 +47,14 @@ inputs:
     default: "true"
 
   enable_default_dns_rules:
-    description: "Enable built-in DNS server allowlist (Google, Cloudflare)"
+    description: "Allow DNS via Azure DNS, Ubuntu systemd-resolved, and Google/Cloudflare IPv4+IPv6. False removes these defaults."
     required: false
     default: "true"
+
+  allowed_dns_servers:
+    description: "Additional literal DNS resolver IPs (comma-separated, TCP/UDP 53 only). Disable default DNS rules to use only this list; an empty list then disables the DNS exception."
+    required: false
+    default: ""
 
   enable_default_file_rules:
     description: "Enable built-in file monitoring (secrets, credentials, SSH keys)"

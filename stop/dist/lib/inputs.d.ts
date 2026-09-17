@@ -20,6 +20,7 @@ export interface ActionInputs {
     enableDefaultNetworkRules: boolean;
     enableDefaultProcessRules: boolean;
     enableDefaultDnsRules: boolean;
+    allowedDnsServers: string[];
     enableDefaultFileRules: boolean;
     enableDefaultSupplyChainRego: boolean;
     allowedHosts: string[];

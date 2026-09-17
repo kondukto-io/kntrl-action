@@ -52,7 +52,7 @@ function computeSHA256(filePath: string): string {
  */
 export async function installKntrl(version: string): Promise<string> {
   const archSuffix = getArchSuffix();
-  const binaryName = `kntrl.${archSuffix}`;
+  const binaryName = archSuffix === "arm64" ? "kntrl_arm64.arm64" : "kntrl.amd64";
 
   // Build download URL — always points to the official GitHub releases
   let downloadUrl: string;

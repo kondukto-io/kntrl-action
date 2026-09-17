@@ -54,6 +54,21 @@ The stop step prints a detailed table of all network connections, DNS queries, p
 
 ## Enforce mode
 
+### Compatibility with the new socket-scoped agent
+
+This action still pins kntrl `v0.2.2`. The agent changes in [kntrl PR #26](https://github.com/kondukto-io/kntrl/pull/26) and [PR #27](https://github.com/kondukto-io/kntrl/pull/27) are not activated by changing this action's policy alone. Adopt them after a release is available, with an updated version pin and verified checksums.
+
+The action's generated DNS schema is ready for the new resolver allowlist. Both amd64 and arm64 download names match the release assets. Full trace-mode compatibility still needs a hosted-runner integration test:
+
+- The action starts the agent at its default root cgroup. The new agent no longer pre-authorizes established connections; attaching it can interrupt the runner's existing control connection. There is no automatic separation of the runner/agent from build workloads here.
+- New socket authorization is asynchronous. TCP can initially retry; UDP applications may need to resend. Policy reload revokes existing socket grants.
+- Process profiles now take precedence over global network permissions. The default `node` profile only allows npm destinations, so Node-based GitHub actions such as checkout or artifact upload can be blocked in trace mode. Configure the necessary per-process destinations explicitly; adding only global `allowed_hosts` is insufficient.
+- A custom rules directory is copied over the generated policy; a replacement `rules.yaml` must include the intended DNS list itself.
+
+Use monitor mode while validating these transitions. DNS compatibility alone does not establish full hosted-runner enforcement compatibility.
+
+### Enable enforcement
+
 Switch from monitoring to active blocking:
 
 ```yaml
@@ -81,7 +96,12 @@ Switch from monitoring to active blocking:
 - Kills dangerous executables at exec time: `nc`, `ncat`, `nmap`, `socat`, `trufflehog`
 
 ### DNS
-- Restricts DNS to well-known resolvers (Google `8.8.8.8`/`8.8.4.4`, Cloudflare `1.1.1.1`/`1.0.0.1`)
+- Allows TCP/UDP port 53 to Azure DNS `168.63.129.16`, Ubuntu's systemd-resolved stub `127.0.0.53`, Google `8.8.8.8`/`8.8.4.4`, and Cloudflare `1.1.1.1`/`1.0.0.1`.
+- Includes Google IPv6 `2001:4860:4860::8888`/`2001:4860:4860::8844` and Cloudflare IPv6 `2606:4700:4700::1111`/`2606:4700:4700::1001`.
+- The Azure/stub entries support Azure-backed Ubuntu runners. They are explicit exceptions, not a guarantee that every hosted or self-hosted runner uses these resolvers. The action does not change or implicitly trust the OS resolver configuration.
+- Resolver IPs are written to `rules.dns.allowed_servers`, not the general network IP allowlist. The port-53 restriction requires the socket-scoped agent changes described below; an allowlisted recursive resolver can still carry DNS tunneling.
+
+Azure documents its DNS endpoint [here](https://learn.microsoft.com/en-us/azure/virtual-network/what-is-ip-address-168-63-129-16). systemd describes its local stub [here](https://www.freedesktop.org/software/systemd/man/latest/systemd-resolved.service.html).
 
 ### File
 - Monitors access to sensitive files: `.npmrc`, `.ssh/`, `.aws/`, `.kube/config`, `/var/run/secrets/`
@@ -223,10 +243,39 @@ Each rule category can be independently enabled or disabled:
   with:
     enable_default_network_rules: "true"         # npm, PyPI, GitHub hosts
     enable_default_process_rules: "true"          # blocked chains & executables
-    enable_default_dns_rules: "true"              # Google & Cloudflare resolvers
+    enable_default_dns_rules: "true"              # Azure, Ubuntu stub, Google & Cloudflare
     enable_default_file_rules: "true"             # sensitive file monitoring
     enable_default_supply_chain_rego: "true"      # OPA exfil/metadata/registry rules
 ```
+
+### Configure DNS resolvers
+
+The default action already includes the GitHub/Azure resolver entries:
+
+```yaml
+- uses: kondukto-io/kntrl-action@v1
+  with:
+    enable_default_dns_rules: "true"
+```
+
+For a self-hosted runner, add the exact trusted resolver IPs (including any local stub and its upstream, where applicable):
+
+```yaml
+- uses: kondukto-io/kntrl-action@v1
+  with:
+    allowed_dns_servers: "10.20.0.53,fd00::53"
+```
+
+To replace the defaults with only the Azure DNS path:
+
+```yaml
+- uses: kondukto-io/kntrl-action@v1
+  with:
+    enable_default_dns_rules: "false"
+    allowed_dns_servers: "127.0.0.53,168.63.129.16"
+```
+
+To disable the port-53 exception entirely, set `enable_default_dns_rules: "false"` and leave `allowed_dns_servers` empty. The generated policy explicitly contains `allowed_servers: []`; omitting DNS would activate the newer agent's public defaults. Use literal IPv4/IPv6 addresses, not CIDRs, hostnames, URLs or `IP:port` values. In trace mode, disabling DNS can prevent subsequent steps from resolving names.
 
 ### Add extra allowed hosts
 
@@ -295,7 +344,8 @@ Provide a full rules file or directory for complete control:
 | `api_key` | | kntrl Cloud API key |
 | `enable_default_network_rules` | `true` | Built-in network allowlists |
 | `enable_default_process_rules` | `true` | Built-in process chain blocking |
-| `enable_default_dns_rules` | `true` | Built-in DNS server allowlist |
+| `enable_default_dns_rules` | `true` | Azure DNS, Ubuntu stub, Google/Cloudflare IPv4+IPv6 |
+| `allowed_dns_servers` | | Additional literal resolver IPs, comma-separated; disable defaults to replace the list |
 | `enable_default_file_rules` | `true` | Built-in file monitoring |
 | `enable_default_supply_chain_rego` | `true` | Built-in OPA supply chain rules |
 | `allowed_hosts` | | Extra allowed hostnames (comma-separated) |

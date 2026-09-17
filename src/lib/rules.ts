@@ -10,12 +10,13 @@
  *   - supply_chain.rego   — OPA Rego rules for advanced supply-chain protection (optional)
  *   - <custom>.rego       — User-provided Rego files (optional)
  *
- * Each rule section (network, process, dns, file) is only included if at least one
- * of its defaults is enabled or the user provided override inputs.
+ * DNS is always explicit, including an empty list when disabled. Other rule
+ * sections are included when defaults or user inputs enable them.
  */
 
 import * as fs from "fs";
 import * as path from "path";
+import { isIP } from "net";
 import * as core from "@actions/core";
 import YAML from "yaml";
 import { ActionInputs } from "./inputs";
@@ -123,9 +124,9 @@ export function buildRulesDir(inputs: ActionInputs): string {
 
 /**
  * Construct the rules.yaml object by merging defaults with user overrides.
- * Each section is only included if it has at least one enabled setting.
+ * DNS is always explicit so disabling defaults also disables agent fallback.
  */
-function buildRulesObject(inputs: ActionInputs): RulesObject {
+export function buildRulesObject(inputs: ActionInputs): RulesObject {
   const rules: RulesObject = {
     version: "1",
     mode: inputs.mode,
@@ -140,9 +141,17 @@ function buildRulesObject(inputs: ActionInputs): RulesObject {
   buildProcessRules(rules, inputs);
 
   // ── DNS rules ──
-  if (inputs.enableDefaultDnsRules) {
-    rules.rules.dns = { allowed_servers: [...DEFAULT_DNS_SERVERS] };
+  const servers = [...new Set([
+    ...(inputs.enableDefaultDnsRules ? DEFAULT_DNS_SERVERS : []),
+    ...inputs.allowedDnsServers,
+  ])];
+  for (const server of servers) {
+    if (!isIP(server)) {
+      throw new Error(`Invalid allowed_dns_servers address: ${server}; use literal IPv4 or IPv6 addresses`);
+    }
   }
+  // Omitting this section would re-enable the agent's public DNS defaults.
+  rules.rules.dns = { allowed_servers: servers };
 
   // ── File rules ──
   buildFileRules(rules, inputs);
